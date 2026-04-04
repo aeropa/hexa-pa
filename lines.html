@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Lines 98 - Mobile</title>
+    <title>Hexa Lines</title>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
     <style>
         body {
@@ -24,69 +24,68 @@
 
 <script>
 const CONFIG = {
-    GRID_SIZE: 9,
-    TILE_SIZE: 76,
+    GRID_ROWS: 9,
+    GRID_COLS: 9,
+    HEX_SIZE: 40,
     COLORS: [
-        0xff0000, // Red
-        0x00ff00, // Green
-        0x0088ff, // Blue
-        0xffff00, // Yellow
-        0x00ffff, // Cyan
-        0xff00ff, // Magenta
-        0xff8800  // Orange
+        0xff0000,
+        0x00ff00,
+        0x0088ff,
+        0xffff00,
+        0x00ffff,
+        0xff00ff,
+        0xff8800
     ]
 };
 
-class Lines98 extends Phaser.Scene {
+CONFIG.HEX_WIDTH = Math.sqrt(3) * CONFIG.HEX_SIZE;
+CONFIG.HEX_HEIGHT = 2 * CONFIG.HEX_SIZE;
+CONFIG.HEX_HORIZ_SPACING = CONFIG.HEX_WIDTH;
+CONFIG.HEX_VERT_SPACING = CONFIG.HEX_HEIGHT * 0.75;
+
+class HexaLines extends Phaser.Scene {
     constructor() {
-        super('Lines98');
+        super('HexaLines');
     }
 
     create() {
-        // Game State
-        this.board = Array(CONFIG.GRID_SIZE).fill(null).map(() => Array(CONFIG.GRID_SIZE).fill(null));
+        this.board = Array(CONFIG.GRID_ROWS).fill(null).map(() => Array(CONFIG.GRID_COLS).fill(null));
         this.score = 0;
         this.nextColors = [];
         this.selectedBall = null;
         this.isAnimating = false;
-        
-        // Layout calculations
-        this.boardWidth = CONFIG.GRID_SIZE * CONFIG.TILE_SIZE;
-        this.offsetX = (this.scale.width - this.boardWidth) / 2;
-        this.offsetY = 300; // Leave space at the top for UI
 
-        // Generate Textures programmatically
+        this.boardPixelWidth = CONFIG.GRID_COLS * CONFIG.HEX_HORIZ_SPACING + CONFIG.HEX_HORIZ_SPACING / 2;
+        this.boardPixelHeight = CONFIG.GRID_ROWS * CONFIG.HEX_VERT_SPACING + CONFIG.HEX_SIZE;
+        this.offsetX = (this.scale.width - this.boardPixelWidth) / 2;
+        this.offsetY = 300;
+
         this.generateTextures();
-
-        // UI Setup
         this.createUI();
-        this.drawGrid();
+        this.drawHexGrid();
+        this.drawHexOutlines();
 
-        // Input
         this.input.on('pointerdown', this.handleInput, this);
 
-        // Start Game
         this.generateNextColors();
-        this.spawnBalls(5); // Spawn initial 5 balls
-        this.generateNextColors(); // Queue the next 3
+        this.spawnBalls(5);
+        this.generateNextColors();
     }
 
     generateTextures() {
         const g = this.add.graphics();
         
-        // Ball Texture
         g.fillStyle(0xffffff, 1);
-        g.fillCircle(30, 30, 28);
-        // Add a little highlight for 3D effect
+        g.fillCircle(CONFIG.HEX_SIZE, CONFIG.HEX_SIZE, CONFIG.HEX_SIZE - 2);
         g.fillStyle(0xffffff, 0.5);
-        g.fillCircle(20, 20, 8);
-        g.generateTexture('ball', 60, 60);
+        g.fillCircle(CONFIG.HEX_SIZE - 8, CONFIG.HEX_SIZE - 8, 6);
+        g.generateTexture('ball', CONFIG.HEX_SIZE * 2, CONFIG.HEX_SIZE * 2);
         
         g.clear();
     }
 
     createUI() {
-        this.add.text(this.scale.width / 2, 80, 'LINES 98', { fontSize: '48px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
+        this.add.text(this.scale.width / 2, 80, 'HEXA LINES', { fontSize: '48px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
         
         this.scoreText = this.add.text(this.scale.width / 2, 140, 'Score: 0', { fontSize: '32px', color: '#ffff00' }).setOrigin(0.5);
         
@@ -104,29 +103,84 @@ class Lines98 extends Phaser.Scene {
         restartBtn.on('pointerdown', () => this.scene.restart());
     }
 
-    drawGrid() {
+    hexToPixel(row, col) {
+        let x = this.offsetX + col * CONFIG.HEX_HORIZ_SPACING + (row % 2) * (CONFIG.HEX_HORIZ_SPACING / 2) + CONFIG.HEX_WIDTH / 2;
+        let y = this.offsetY + row * CONFIG.HEX_VERT_SPACING + CONFIG.HEX_SIZE;
+        return { x, y };
+    }
+
+    pixelToHex(px, py) {
+        let x = px - this.offsetX - CONFIG.HEX_WIDTH / 2;
+        let y = py - this.offsetY - CONFIG.HEX_SIZE;
+        
+        let col = Math.round(x / CONFIG.HEX_HORIZ_SPACING);
+        let row = Math.round(y / CONFIG.HEX_VERT_SPACING);
+        
+        let xError = x - col * CONFIG.HEX_HORIZ_SPACING;
+        let yError = y - row * CONFIG.HEX_VERT_SPACING;
+        
+        let adjustedCol = col - (row % 2);
+        if (Math.abs(xError) > CONFIG.HEX_SIZE * 0.4) {
+            if (xError > 0) adjustedCol = col + (row % 2 === 0 ? 1 : 0);
+            else adjustedCol = col + (row % 2 === 0 ? 0 : -1);
+        }
+        
+        return { row: Math.max(0, Math.min(CONFIG.GRID_ROWS - 1, row)), col: Math.max(0, Math.min(CONFIG.GRID_COLS - 1, adjustedCol)) };
+    }
+
+    drawHexGrid() {
         const g = this.add.graphics();
-        g.lineStyle(2, 0x444444);
         g.fillStyle(0x222222);
 
-        g.fillRect(this.offsetX, this.offsetY, this.boardWidth, this.boardWidth);
-        g.strokeRect(this.offsetX, this.offsetY, this.boardWidth, this.boardWidth);
-
-        for (let i = 1; i < CONFIG.GRID_SIZE; i++) {
-            // Vertical lines
-            g.moveTo(this.offsetX + i * CONFIG.TILE_SIZE, this.offsetY);
-            g.lineTo(this.offsetX + i * CONFIG.TILE_SIZE, this.offsetY + this.boardWidth);
-            // Horizontal lines
-            g.moveTo(this.offsetX, this.offsetY + i * CONFIG.TILE_SIZE);
-            g.lineTo(this.offsetX + this.boardWidth, this.offsetY + i * CONFIG.TILE_SIZE);
+        for (let r = 0; r < CONFIG.GRID_ROWS; r++) {
+            for (let c = 0; c < CONFIG.GRID_COLS; c++) {
+                let { x, y } = this.hexToPixel(r, c);
+                this.drawHexagon(g, x, y, CONFIG.HEX_SIZE, true, false);
+            }
         }
-        g.strokePath();
+    }
+
+    drawHexOutlines() {
+        const g = this.add.graphics();
+        g.lineStyle(2, 0x444444);
+
+        for (let r = 0; r < CONFIG.GRID_ROWS; r++) {
+            for (let c = 0; c < CONFIG.GRID_COLS; c++) {
+                let { x, y } = this.hexToPixel(r, c);
+                this.drawHexagon(g, x, y, CONFIG.HEX_SIZE, false, true);
+            }
+        }
+    }
+
+    drawHexagon(g, x, y, size, fill, stroke) {
+        let points = [];
+        for (let i = 0; i < 6; i++) {
+            let angleDeg = 60 * i - 30;
+            let angleRad = Math.PI / 180 * angleDeg;
+            points.push({
+                x: x + size * Math.cos(angleRad),
+                y: y + size * Math.sin(angleRad)
+            });
+        }
+
+        if (fill) {
+            g.fillPoints(points, true);
+        }
+        if (stroke) {
+            g.beginPath();
+            g.moveTo(points[0].x, points[0].y);
+            for (let i = 1; i < 6; i++) {
+                g.lineTo(points[i].x, points[i].y);
+            }
+            g.closePath();
+            g.strokePath();
+        }
     }
 
     getEmptyCells() {
         let empty = [];
-        for (let r = 0; r < CONFIG.GRID_SIZE; r++) {
-            for (let c = 0; c < CONFIG.GRID_SIZE; c++) {
+        for (let r = 0; r < CONFIG.GRID_ROWS; r++) {
+            for (let c = 0; c < CONFIG.GRID_COLS; c++) {
                 if (!this.board[r][c]) empty.push({ r, c });
             }
         }
@@ -155,8 +209,7 @@ class Lines98 extends Phaser.Scene {
             
             let color = count === 5 ? Phaser.Utils.Array.GetRandom(CONFIG.COLORS) : this.nextColors[i];
             
-            let x = this.offsetX + cell.c * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE / 2;
-            let y = this.offsetY + cell.r * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE / 2;
+            let { x, y } = this.hexToPixel(cell.r, cell.c);
             
             let sprite = this.add.sprite(x, y, 'ball').setTint(color).setScale(0);
             
@@ -172,7 +225,6 @@ class Lines98 extends Phaser.Scene {
 
         if (this.getEmptyCells().length === 0) {
             this.time.delayedCall(400, () => {
-                // Allows surviving if the last spawn clears a line!
                 if (this.getEmptyCells().length === 0) {
                     this.gameOver();
                 }
@@ -183,25 +235,21 @@ class Lines98 extends Phaser.Scene {
     handleInput(pointer) {
         if (this.isAnimating) return;
 
-        let col = Math.floor((pointer.x - this.offsetX) / CONFIG.TILE_SIZE);
-        let row = Math.floor((pointer.y - this.offsetY) / CONFIG.TILE_SIZE);
+        let { row, col } = this.pixelToHex(pointer.x, pointer.y);
 
-        // Check out of bounds
-        if (row < 0 || row >= CONFIG.GRID_SIZE || col < 0 || col >= CONFIG.GRID_SIZE) return;
+        if (row < 0 || row >= CONFIG.GRID_ROWS || col < 0 || col >= CONFIG.GRID_COLS) return;
 
         let cell = this.board[row][col];
 
         if (cell) {
-            // Select ball
             if (this.selectedBall) {
                 this.selectedBall.sprite.clearTint();
-                this.selectedBall.sprite.setTint(this.selectedBall.color); // reset color
+                this.selectedBall.sprite.setTint(this.selectedBall.color);
                 this.tweens.killTweensOf(this.selectedBall.sprite);
                 this.selectedBall.sprite.setScale(1);
             }
             this.selectedBall = { row, col, sprite: cell.sprite, color: cell.color };
             
-            // Selection Animation (Pulsing)
             this.tweens.add({
                 targets: cell.sprite,
                 scale: 1.15,
@@ -210,24 +258,44 @@ class Lines98 extends Phaser.Scene {
                 repeat: -1
             });
         } else if (this.selectedBall) {
-            // Attempt to move
             let path = this.findPath(this.selectedBall.row, this.selectedBall.col, row, col);
             if (path) {
                 this.moveBall(path, row, col);
             } else {
-                // Shake ball if no path
                 this.cameras.main.shake(200, 0.01);
             }
         }
     }
 
-    // Breadth-First Search for pathfinding
-    findPath(startR, startC, targetR, targetC) {
-        let queue = [{ r: startR, c: startC, path: [] }];
-        let visited = Array(CONFIG.GRID_SIZE).fill(null).map(() => Array(CONFIG.GRID_SIZE).fill(false));
-        visited[startR][startC] = true;
+    getHexNeighbors(row, col) {
+        let isOddRow = row % 2 === 1;
+        if (isOddRow) {
+            return [
+                { r: row - 1, c: col },     
+                { r: row - 1, c: col + 1 }, 
+                { r: row, c: col - 1 },     
+                { r: row, c: col + 1 },     
+                { r: row + 1, c: col },     
+                { r: row + 1, c: col + 1 }  
+            ];
+        } else {
+            return [
+                { r: row - 1, c: col - 1 }, 
+                { r: row - 1, c: col },     
+                { r: row, c: col - 1 },     
+                { r: row, c: col + 1 },     
+                { r: row + 1, c: col - 1 }, 
+                { r: row + 1, c: col }      
+            ];
+        }
+    }
 
-        let directions = [[-1,0], [1,0], [0,-1], [0,1]];
+    findPath(startR, startC, targetR, targetC) {
+        if (startR === targetR && startC === targetC) return [];
+        
+        let queue = [{ r: startR, c: startC, path: [] }];
+        let visited = Array(CONFIG.GRID_ROWS).fill(null).map(() => Array(CONFIG.GRID_COLS).fill(false));
+        visited[startR][startC] = true;
 
         while (queue.length > 0) {
             let current = queue.shift();
@@ -236,37 +304,36 @@ class Lines98 extends Phaser.Scene {
                 return current.path;
             }
 
-            for (let dir of directions) {
-                let r = current.r + dir[0];
-                let c = current.c + dir[1];
+            let neighbors = this.getHexNeighbors(current.r, current.c);
+            for (let neighbor of neighbors) {
+                let r = neighbor.r;
+                let c = neighbor.c;
 
-                if (r >= 0 && r < CONFIG.GRID_SIZE && c >= 0 && c < CONFIG.GRID_SIZE) {
+                if (r >= 0 && r < CONFIG.GRID_ROWS && c >= 0 && c < CONFIG.GRID_COLS) {
                     if (!visited[r][c] && this.board[r][c] === null) {
                         visited[r][c] = true;
-                        queue.push({ r, c, path: [...current.path, {r, c}] });
+                        queue.push({ r, c, path: [...current.path, { r, c }] });
                     }
                 }
             }
         }
-        return null; // No path found
+        return null;
     }
 
     moveBall(path, targetR, targetC) {
         this.isAnimating = true;
         let ballData = this.board[this.selectedBall.row][this.selectedBall.col];
-        this.board[this.selectedBall.row][this.selectedBall.col] = null; // Free old spot
+        this.board[this.selectedBall.row][this.selectedBall.col] = null;
         
         this.tweens.killTweensOf(ballData.sprite);
         ballData.sprite.setScale(1);
         
         this.selectedBall = null;
 
-        // Phaser 3.60 Sequence using tweens.chain()
-        let tweensList = path.map(step => ({
-            x: this.offsetX + step.c * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE / 2,
-            y: this.offsetY + step.r * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE / 2,
-            duration: 50 // fast movement per tile
-        }));
+        let tweensList = path.map(step => {
+            let { x, y } = this.hexToPixel(step.r, step.c);
+            return { x, y, duration: 50 };
+        });
 
         this.tweens.chain({
             targets: ballData.sprite,
@@ -290,29 +357,32 @@ class Lines98 extends Phaser.Scene {
 
     checkLines() {
         let ballsToRemove = new Set();
+        
         let dirs = [
-            [{r:0, c:1}, {r:0, c:-1}], // Horizontal
-            [{r:1, c:0}, {r:-1, c:0}], // Vertical
-            [{r:1, c:1}, {r:-1, c:-1}],// Diagonal 1
-            [{r:1, c:-1}, {r:-1, c:1}] // Diagonal 2
+            [{ dr: 0, dc: 1 }, { dr: 0, dc: -1 }],
+            [{ dr: 1, dc: 0 }, { dr: -1, dc: 0 }],
+            [{ dr: 1, dc: 1 }, { dr: -1, dc: -1 }],
+            [{ dr: 1, dc: 0 }, { dr: -1, dc: 1 }],
+            [{ dr: 0, dc: 1 }, { dr: -1, dc: -1 }],
+            [{ dr: 0, dc: 1 }, { dr: 1, dc: -1 }]
         ];
 
-        for (let r = 0; r < CONFIG.GRID_SIZE; r++) {
-            for (let c = 0; c < CONFIG.GRID_SIZE; c++) {
+        for (let r = 0; r < CONFIG.GRID_ROWS; r++) {
+            for (let c = 0; c < CONFIG.GRID_COLS; c++) {
                 if (!this.board[r][c]) continue;
                 let color = this.board[r][c].color;
 
                 for (let dirPair of dirs) {
-                    let line = [{r, c}];
+                    let line = [{ r, c }];
                     
                     for (let dir of dirPair) {
-                        let stepR = r + dir.r;
-                        let stepC = c + dir.c;
-                        while (stepR >= 0 && stepR < CONFIG.GRID_SIZE && stepC >= 0 && stepC < CONFIG.GRID_SIZE) {
+                        let stepR = r + dir.dr;
+                        let stepC = c + dir.dc;
+                        while (stepR >= 0 && stepR < CONFIG.GRID_ROWS && stepC >= 0 && stepC < CONFIG.GRID_COLS) {
                             if (this.board[stepR][stepC] && this.board[stepR][stepC].color === color) {
-                                line.push({r: stepR, c: stepC});
-                                stepR += dir.r;
-                                stepC += dir.c;
+                                line.push({ r: stepR, c: stepC });
+                                stepR += dir.dr;
+                                stepC += dir.dc;
                             } else {
                                 break;
                             }
@@ -337,15 +407,14 @@ class Lines98 extends Phaser.Scene {
         this.isAnimating = true;
         let count = ballsSet.size;
         
-        // Classic scoring: 5 balls = 10 pts. Every extra ball adds more points.
-        let addedScore = 10 + (count - 5) * 5; 
+        let addedScore = 10 + (count - 5) * 5;
         this.score += addedScore;
         this.scoreText.setText(`Score: ${this.score}`);
 
         ballsSet.forEach(posString => {
             let [r, c] = posString.split(',').map(Number);
             let ball = this.board[r][c];
-            this.board[r][c] = null; // clear board immediately
+            this.board[r][c] = null;
 
             this.tweens.add({
                 targets: ball.sprite,
@@ -387,17 +456,16 @@ class Lines98 extends Phaser.Scene {
     }
 }
 
-// Phaser Configuration for Mobile Portrait
 const config = {
     type: Phaser.AUTO,
     scale: {
-        mode: Phaser.Scale.FIT, // Scales the game to fit the screen
+        mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
         width: 720,
         height: 1280
     },
     backgroundColor: '#1a1a1a',
-    scene: Lines98
+    scene: HexaLines
 };
 
 const game = new Phaser.Game(config);

@@ -76,9 +76,9 @@ class HexaLines extends Phaser.Scene {
         const g = this.add.graphics();
         
         g.fillStyle(0xffffff, 1);
-        g.fillCircle(CONFIG.HEX_SIZE, CONFIG.HEX_SIZE, CONFIG.HEX_SIZE - 2);
+        g.fillCircle(CONFIG.HEX_SIZE, CONFIG.HEX_SIZE, CONFIG.HEX_SIZE / 2);
         g.fillStyle(0xffffff, 0.5);
-        g.fillCircle(CONFIG.HEX_SIZE - 8, CONFIG.HEX_SIZE - 8, 6);
+        g.fillCircle(CONFIG.HEX_SIZE - 4, CONFIG.HEX_SIZE - 4, 3);
         g.generateTexture('ball', CONFIG.HEX_SIZE * 2, CONFIG.HEX_SIZE * 2);
         
         g.clear();
